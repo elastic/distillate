@@ -224,6 +224,44 @@ describe('createDistillery with a foreign environment', () => {
     ).toBe('.eui-view{--eui-colors-accent:#06c;--eui-colors-ink:#000}');
   });
 
+  it.each([
+    'red;}body{display:none',
+    'red}',
+    'red;',
+    'url(x',
+    '"open',
+    'red /* c */',
+    'a\\b',
+    ')',
+  ])('rejects the unsafe themeValueOverrides value %j', (value) => {
+    const distillery = createFixtureDistillery();
+    const collector = distillery.artifactCollector('readable');
+    collector.useThemeVar('colors/ink');
+
+    expect(() =>
+      distillery.renderStyles(collector, undefined, {
+        themeValueOverrides: { 'colors/ink': value },
+      })
+    ).toThrow(/not a safe CSS value/);
+  });
+
+  it.each([
+    'rgb(0 0 0 / 50%)',
+    'light-dark(#111,#eee)',
+    '"Helvetica Neue",sans-serif',
+    'calc(1px + (2px * 3))',
+  ])('accepts the themeValueOverrides value %j', (value) => {
+    const distillery = createFixtureDistillery();
+    const collector = distillery.artifactCollector('readable');
+    collector.useThemeVar('colors/ink');
+
+    expect(
+      distillery.renderStyles(collector, undefined, {
+        themeValueOverrides: { 'colors/ink': value },
+      })
+    ).toContain(`--eui-colors-ink:${value}`);
+  });
+
   it('auto-collects rules whose selector dependencies are all collected', () => {
     const distillery = createFixtureDistillery();
     const demo = distillery.createStyleModule('hoverable', (t) => ({
@@ -1939,5 +1977,60 @@ describe('distillery.contextualVar', () => {
 
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain('handle "empty" has no declarations');
+  });
+});
+
+describe('module registration', () => {
+  const create = () =>
+    createDistillery({ prefix: 'eui', themeScope: '.eui-view', theme: {} });
+
+  it('registers thousands of modules in near-linear time', () => {
+    const distillery = create();
+    const start = performance.now();
+    for (let index = 0; index < 5000; index += 1) {
+      distillery.createStyleModule(`m${index}`, (t) => ({
+        root: t.css`color: red;`,
+      }));
+    }
+
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it('claims no names for a module that fails to register', () => {
+    const distillery = create();
+    distillery.createStyleModule('a-b', (t) => ({ c: t.css`color: red;` }));
+
+    expect(() =>
+      distillery.createStyleModule('a', (t) => ({
+        fresh: t.css`color: red;`,
+        'b-c': t.css`color: red;`,
+      }))
+    ).toThrow(/collides/);
+    expect(() =>
+      distillery.createStyleModule('a', (t) => ({
+        fresh: t.css`color: red;`,
+      }))
+    ).not.toThrow();
+  });
+});
+
+describe('injectGlobal size limit', () => {
+  it('rejects a template with more than 1000 rules instead of reordering them', () => {
+    const distillery = createDistillery({
+      prefix: 'eui',
+      themeScope: '.eui-view',
+      theme: {},
+    });
+    const emotion = createEmotion(distillery);
+    const rules = Array.from(
+      { length: 1001 },
+      (_, index) => `.r${index}{color:red}`
+    );
+
+    expect(() =>
+      emotion.injectGlobal(
+        Object.assign([rules.join('')], { raw: [rules.join('')] }) as never
+      )
+    ).toThrow(/more than 1000 nested blocks/);
   });
 });

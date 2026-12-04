@@ -16,7 +16,13 @@ import { cssVarName } from '../names';
 import { isContextualCssVar, isContextualCssVarName } from '../tokens';
 import { hasEntryKind } from '../values';
 
-import { composeSelector, css, decls, isVariantMarked } from './authoring';
+import {
+  composeSelector,
+  css,
+  decls,
+  isVariantMarked,
+  paddedIndex,
+} from './authoring';
 import { declarationsOf } from './entries';
 import type { StyleRegistry } from './registry';
 import { createSelectorResolver } from './selector_resolver';
@@ -269,18 +275,6 @@ const warnContextualVarDrift = (
   for (const entry of entries) {
     declarationsOf(entry).forEach(check);
   }
-};
-
-const MAX_NESTED_SIBLINGS = 1000;
-
-// Zero-padded so `collectedEntries` (lexicographic sort) preserves source order past 9 siblings.
-const paddedIndex = (index: number): string => {
-  if (index >= MAX_NESTED_SIBLINGS) {
-    throw new Error(
-      `A single css template cannot have more than ${MAX_NESTED_SIBLINGS} nested blocks.`
-    );
-  }
-  return String(index).padStart(3, '0');
 };
 
 const expandNestedEntries = (

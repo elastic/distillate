@@ -25,6 +25,9 @@ export class StyleRegistry {
   private readonly modulesByName = new Map<string, StylesModule>();
   private targetedKeys: Set<string> | undefined;
   private handlesByKey: Map<string, StyleHandle> | undefined;
+  private sortedModules: readonly StylesModule[] | undefined;
+  private readonly classOwners = new Map<string, string>();
+  private readonly localVarOwners = new Map<string, ReadableLocalVarOwner>();
 
   constructor(
     private readonly prefix: string,
@@ -45,16 +48,50 @@ export class StyleRegistry {
     if (existing) {
       throw new Error(`Style module "${module.name}" is already registered.`);
     }
-    assertReadableNameCollisions(
-      this.prefix,
-      this.reservedVarOwners,
-      this.sharedVarPaths,
-      this.modulesByName.values(),
-      module
-    );
+    this.claimReadableNames(module);
     this.modulesByName.set(module.name, module);
     this.targetedKeys = undefined;
     this.handlesByKey = undefined;
+    this.sortedModules = undefined;
+  }
+
+  /** Checks `module`'s names against those already claimed, then records them. Records nothing when it throws. */
+  private claimReadableNames(module: StylesModule): void {
+    const classes = new Map<string, string>();
+    for (const handle of module.handleList) {
+      const { readableName } = handle;
+      const prior =
+        this.classOwners.get(readableName) ?? classes.get(readableName);
+      if (prior) {
+        throw new Error(
+          `Readable class name "${readableName}" collides between ${prior} and module "${module.name}" handle "${handle.localName}".`
+        );
+      }
+      classes.set(
+        readableName,
+        `module "${module.name}" handle "${handle.localName}"`
+      );
+    }
+    const vars = new Map<string, ReadableLocalVarOwner>();
+    for (const path of localVarPathsOf(module, this.sharedVarPaths)) {
+      const name = cssVarName(this.prefix, path);
+      const owner = `module "${module.name}" var "${path}"`;
+      const reserved = this.reservedVarOwners.get(name);
+      if (reserved) {
+        throw new Error(
+          `Readable CSS variable "${name}" collides between ${reserved} and ${owner}.`
+        );
+      }
+      const prior = this.localVarOwners.get(name) ?? vars.get(name);
+      if (prior && prior.path !== path) {
+        throw new Error(
+          `Readable CSS variable "${name}" collides between ${prior.owner} and ${owner}.`
+        );
+      }
+      vars.set(name, { path, owner });
+    }
+    classes.forEach((owner, name) => this.classOwners.set(name, owner));
+    vars.forEach((claim, name) => this.localVarOwners.set(name, claim));
   }
 
   /** Looks up a registered handle by its `key` (`<module>/<localName>`). */
@@ -94,9 +131,10 @@ export class StyleRegistry {
 
   /** Registered modules, sorted by name. */
   get modules(): readonly StylesModule[] {
-    return [...this.modulesByName.values()].sort((a, b) =>
+    this.sortedModules ??= [...this.modulesByName.values()].sort((a, b) =>
       a.name.localeCompare(b.name)
     );
+    return this.sortedModules;
   }
 
   /** Looks up a module by the name passed to `createStyleModule`. */
@@ -187,53 +225,6 @@ export const readableVarOwnersFromEnvironment = (
     claimReadableVar(owners, cssVarName(prefix, path), `shared var "${path}"`);
   }
   return owners;
-};
-
-const assertReadableNameCollisions = (
-  prefix: string,
-  reservedVarOwners: ReadonlyMap<string, string>,
-  sharedVarPaths: ReadonlySet<string>,
-  existing: Iterable<StylesModule>,
-  incoming: StylesModule
-): void => {
-  const classOwners = new Map<string, string>();
-  const reservedOwners = new Map(reservedVarOwners);
-  const localVarOwners = new Map<string, ReadableLocalVarOwner>();
-  const index = (module: StylesModule): void => {
-    for (const handle of module.handleList) {
-      const prior = classOwners.get(handle.readableName);
-      if (prior) {
-        throw new Error(
-          `Readable class name "${handle.readableName}" collides between ${prior} and module "${module.name}" handle "${handle.localName}".`
-        );
-      }
-      classOwners.set(
-        handle.readableName,
-        `module "${module.name}" handle "${handle.localName}"`
-      );
-    }
-    for (const path of localVarPathsOf(module, sharedVarPaths)) {
-      const name = cssVarName(prefix, path);
-      const owner = `module "${module.name}" var "${path}"`;
-      const reserved = reservedOwners.get(name);
-      if (reserved) {
-        throw new Error(
-          `Readable CSS variable "${name}" collides between ${reserved} and ${owner}.`
-        );
-      }
-      const prior = localVarOwners.get(name);
-      if (prior && prior.path !== path) {
-        throw new Error(
-          `Readable CSS variable "${name}" collides between ${prior.owner} and ${owner}.`
-        );
-      }
-      localVarOwners.set(name, { path, owner });
-    }
-  };
-  for (const module of existing) {
-    index(module);
-  }
-  index(incoming);
 };
 
 // `deps.vars` includes shared vars the module only references; counting those would make two referencing modules collide.

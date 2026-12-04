@@ -55,7 +55,7 @@ export type ClassNameArg =
 
 /** Emotion-shaped authoring API bound to one Distillery registry. */
 export interface Emotion {
-  /** Authors styles and returns a handle that can be used directly or passed to `cx`. */
+  /** Authors styles and returns a handle that can be used directly or passed to `cx`. Each distinct template registers a module that lives as long as the distillery, so interpolate from a small fixed set of values, not per-item data. */
   css(strings: TemplateStringsArray, ...values: readonly unknown[]): EmotionCss;
   /** Combines handles, conditional classes, and plain strings into a space-separated string. */
   cx(...args: readonly ClassNameArg[]): string;

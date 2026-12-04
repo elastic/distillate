@@ -202,12 +202,36 @@ export const composeThemeSelector = (
   return `${scope} ${extra}`;
 };
 
+const QUOTED_STRING = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
+
+/** Rejects a value that could end its declaration or block: stray `{ } ;`, quotes, backslashes, comments, or unbalanced parentheses. */
+const assertSafeThemeOverride = (path: string, value: string): void => {
+  const bare = value.replace(QUOTED_STRING, '');
+  let depth = 0;
+  for (const char of bare) {
+    depth += char === '(' ? 1 : char === ')' ? -1 : 0;
+    if (depth < 0) {
+      break;
+    }
+  }
+  if (depth !== 0 || /[{};"'\\]|\/\*/.test(bare)) {
+    throw new Error(
+      `themeValueOverrides["${path}"] is not a safe CSS value: ${JSON.stringify(value)}.`
+    );
+  }
+};
+
 const formatThemeValue = (
   definition: ThemeVarDefinition,
   override: string | undefined,
   scheme: 'light' | 'dark' | undefined
-): string =>
-  override ?? (scheme ? definition[scheme] : serializedThemeValue(definition));
+): string => {
+  if (override !== undefined) {
+    assertSafeThemeOverride(definition.path, override);
+    return override;
+  }
+  return scheme ? definition[scheme] : serializedThemeValue(definition);
+};
 
 const renderHandle = (handle: StyleHandle, ctx: RenderContext): string => {
   const body = renderDeclarations(handle.declarations, { handle }, ctx);
