@@ -210,7 +210,8 @@ export const composeThemeSelector = (
 const assertSafeThemeOverride = (path: string, value: string): void => {
   let parens = 0;
   const safe =
-    !value.includes('<') &&
+    // A CSS string ends at a newline, so text after one is code even when `scanCss` reads it as quoted.
+    ![...'<\n\r\f'].some((char) => value.includes(char)) &&
     scanCss(value).every((span) => {
       if (span.kind === 'comment' || isUnterminated(span)) {
         return false;

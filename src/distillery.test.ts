@@ -235,6 +235,9 @@ describe('createDistillery with a foreign environment', () => {
     ')',
     'red</style><script>alert(1)</script>',
     '"</style><img src=x onerror=alert(1)>"',
+    '"x\r;}body{display:none}"',
+    '"x\n;}body{display:none}"',
+    '"x\f;}body{display:none}"',
   ])('rejects the unsafe themeValueOverrides value %j', (value) => {
     const distillery = createFixtureDistillery();
     const collector = distillery.artifactCollector('readable');
