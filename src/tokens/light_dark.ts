@@ -39,11 +39,12 @@ const isCssColor = (value: string): boolean => {
   if (/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(trimmed)) {
     return true;
   }
-  if (/^(?:transparent|currentcolor)$/i.test(trimmed)) {
+  // Any bare keyword passes: listing all 148 named colors buys nothing over rejecting lengths like `8px`.
+  if (/^[a-z]+$/i.test(trimmed)) {
     return true;
   }
   return (
-    /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|color)\(/i.test(
+    /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|color|var)\(/i.test(
       trimmed
     ) && trimmed.endsWith(')')
   );

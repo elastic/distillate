@@ -18,7 +18,7 @@
 
 import { compile, type Element } from 'stylis';
 
-import { type CssSpan, scanCss } from './css_scan';
+import { type CssSpan, isUnterminated, scanCss } from './css_scan';
 import { isLocalVarMarker } from './local_vars';
 import type { StyleHandle } from './styles/types';
 import { describeValue, isCssValue, isHandleLike } from './values';
@@ -236,25 +236,6 @@ const scanStructure = (spans: readonly CssSpan[], mode: FlattenMode): void => {
   if (depth !== 0 || (last !== undefined && isUnterminated(last))) {
     throw new Error('css template has unbalanced braces, quotes, or comments.');
   }
-};
-
-// `scanCss` runs an unterminated string or comment to the end of the text.
-const isUnterminated = (span: CssSpan): boolean => {
-  const { kind, text } = span;
-  if (kind === 'comment') {
-    return text.length < 4 || !text.endsWith('*/');
-  }
-  if (kind !== 'string') {
-    return false;
-  }
-  for (let i = 1; i < text.length; i += 1) {
-    if (text[i] === '\\') {
-      i += 1;
-    } else if (text[i] === text[0]) {
-      return false;
-    }
-  }
-  return true;
 };
 
 /** stylis matches at-rules case-sensitively, so `@MEDIA` is lowercased in text spans only; inside a string, comment, or `url(...)` it is data. */

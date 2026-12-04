@@ -230,13 +230,25 @@ export const composeSelector =
       )
       .join(',');
 
+const MAX_NESTED_SIBLINGS = 1000;
+
+// Zero-padded so `collectedEntries` (lexicographic sort) preserves source order past 9 siblings.
+export const paddedIndex = (index: number): string => {
+  if (index >= MAX_NESTED_SIBLINGS) {
+    throw new Error(
+      `A single css template cannot have more than ${MAX_NESTED_SIBLINGS} nested blocks.`
+    );
+  }
+  return String(index).padStart(3, '0');
+};
+
 /** Authored `rule()`/`media()` entries from a global-mode flattened template. */
 export const globalStylesFromFlattened = (
   flat: FlattenedTemplate
 ): StylesObject => {
   const styles: Record<string, StyleRule | StyleMedia> = {};
   flat.nested.forEach((entry, index) => {
-    const localKey = `g${String(index).padStart(3, '0')}`;
+    const localKey = `g${paddedIndex(index)}`;
     if (entry.kind === 'rule') {
       styles[localKey] = rule(
         composeSelector(entry.alternatives),

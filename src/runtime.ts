@@ -6,7 +6,7 @@
  */
 
 import type { StylesCollector } from './collector';
-import { isBlankCss, isOpaque, scanCss } from './css_scan';
+import { isBlankCss, isUnterminated, scanCss } from './css_scan';
 import type { DistilleryEnvironment, ThemeVarDefinition } from './environment';
 import {
   isLocalVarDefaultMarker,
@@ -14,7 +14,11 @@ import {
   type LocalVarDefaultMarker,
 } from './local_vars';
 import { minifyCss } from './minify';
-import { cssVarName, type StyleNameResolver } from './names';
+import {
+  cssVarName,
+  readableVarNamesIn,
+  type StyleNameResolver,
+} from './names';
 import {
   type ContextualVarPath,
   createSelectorResolver,
@@ -202,12 +206,49 @@ export const composeThemeSelector = (
   return `${scope} ${extra}`;
 };
 
+/** Rejects a value that could end its declaration, its block, or an enclosing HTML `<style>`. */
+const assertSafeThemeOverride = (path: string, value: string): void => {
+  let parens = 0;
+  const safe =
+    // A CSS string ends at a newline, so text after one is code even when `scanCss` reads it as quoted.
+    ![...'<\n\r\f'].some((char) => value.includes(char)) &&
+    scanCss(value).every((span) => {
+      if (span.kind === 'comment' || isUnterminated(span)) {
+        return false;
+      }
+      if (span.kind === 'structural') {
+        return !'{};'.includes(span.text);
+      }
+      if (span.kind !== 'text') {
+        return true;
+      }
+      // A lone trailing `\` arrives as text and would escape the emitted `;`.
+      for (const char of span.text) {
+        parens += char === '(' ? 1 : char === ')' ? -1 : 0;
+        if (parens < 0 || char === '\\') {
+          return false;
+        }
+      }
+      return true;
+    });
+  if (!safe || parens !== 0) {
+    throw new Error(
+      `themeValueOverrides["${path}"] is not a safe CSS value: ${JSON.stringify(value)}.`
+    );
+  }
+};
+
 const formatThemeValue = (
   definition: ThemeVarDefinition,
   override: string | undefined,
   scheme: 'light' | 'dark' | undefined
-): string =>
-  override ?? (scheme ? definition[scheme] : serializedThemeValue(definition));
+): string => {
+  if (override !== undefined) {
+    assertSafeThemeOverride(definition.path, override);
+    return override;
+  }
+  return scheme ? definition[scheme] : serializedThemeValue(definition);
+};
 
 const renderHandle = (handle: StyleHandle, ctx: RenderContext): string => {
   const body = renderDeclarations(handle.declarations, { handle }, ctx);
@@ -308,20 +349,22 @@ const stringifyMarkerValue = (value: unknown): string => {
 };
 
 const resolveStringSegment = (cssText: string, ctx: RenderContext): string => {
-  if (!cssText.includes(ctx.readableVars.marker)) {
-    return cssText;
+  const { paths } = ctx.readableVars;
+  let result = '';
+  let copied = 0;
+  for (const { start, name } of readableVarNamesIn(
+    cssText,
+    ctx.environment.prefix,
+    (candidate) => paths.has(candidate)
+  )) {
+    result += cssText.slice(copied, start) + resolveReadableName(name, ctx);
+    copied = start + name.length;
   }
-  return scanCss(cssText)
-    .map((span) =>
-      isOpaque(span) ? span.text : substituteReadableVars(span.text, ctx)
-    )
-    .join('');
+  return copied === 0 ? cssText : result + cssText.slice(copied);
 };
 
 /** Readable custom-property names this render may rewrite, keyed to their paths. */
 interface ReadableVarLookup {
-  /** `--${prefix}-`, the start of every readable name. */
-  readonly marker: string;
   /** Readable name to path. The first path for a name wins. */
   readonly paths: ReadonlyMap<string, string>;
   /** Resolved names, filled on first use. */
@@ -342,60 +385,7 @@ const createReadableVarLookup = (
   Object.keys(environment.themeVars).forEach(add);
   (environment.sharedVars ?? []).forEach(add);
   collector.collectedVarDeps.forEach(add);
-  return {
-    marker: `--${environment.prefix}-`,
-    paths,
-    resolved: new Map(),
-  };
-};
-
-// `var(<name>)` resolves the same as `<name>`, since `cssVarRef(path)` is
-// `var(${cssVar(path)})`, so only the identifier is rewritten.
-const substituteReadableVars = (
-  cssText: string,
-  ctx: RenderContext
-): string => {
-  const { marker } = ctx.readableVars;
-  let index = cssText.indexOf(marker);
-  if (index === -1) {
-    return cssText;
-  }
-  let result = '';
-  let copied = 0;
-  while (index !== -1) {
-    const name = longestReadableNameAt(cssText, index, ctx.readableVars);
-    if (name === undefined) {
-      index = cssText.indexOf(marker, index + 1);
-      continue;
-    }
-    result += cssText.slice(copied, index) + resolveReadableName(name, ctx);
-    copied = index + name.length;
-    index = cssText.indexOf(marker, copied);
-  }
-  return result + cssText.slice(copied);
-};
-
-// Matches a name only where the next character can't continue the identifier.
-const longestReadableNameAt = (
-  cssText: string,
-  start: number,
-  lookup: ReadableVarLookup
-): string | undefined => {
-  const minEnd = start + lookup.marker.length;
-  let end = minEnd;
-  while (end < cssText.length && !isNameTerminator(cssText.charCodeAt(end))) {
-    end += 1;
-  }
-  for (let cut = end; cut > minEnd; cut -= 1) {
-    if (cut < cssText.length && isIdentChar(cssText.charCodeAt(cut))) {
-      continue;
-    }
-    const name = cssText.slice(start, cut);
-    if (lookup.paths.has(name)) {
-      return name;
-    }
-  }
-  return undefined;
+  return { paths, resolved: new Map() };
 };
 
 const resolveReadableName = (name: string, ctx: RenderContext): string => {
@@ -407,22 +397,3 @@ const resolveReadableName = (name: string, ctx: RenderContext): string => {
   }
   return value;
 };
-
-const isIdentChar = (code: number): boolean =>
-  code === 0x2d || // -
-  code === 0x5f || // _
-  (code >= 0x30 && code <= 0x39) ||
-  (code >= 0x41 && code <= 0x5a) ||
-  (code >= 0x61 && code <= 0x7a);
-
-// Characters no theme or var path contains, which bound the name search.
-const isNameTerminator = (code: number): boolean =>
-  code <= 0x20 ||
-  code === 0x22 || // "
-  code === 0x27 || // '
-  code === 0x28 || // (
-  code === 0x29 || // )
-  code === 0x2c || // ,
-  code === 0x3b || // ;
-  code === 0x7b || // {
-  code === 0x7d; // }

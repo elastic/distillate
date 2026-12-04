@@ -32,7 +32,7 @@ sources:
 
 Author a nested value tree. `createDistillery` derives `CssToken` / `ScaleToken` leaves and the `themeVars` registry. Three branded values stringify through `Symbol.toPrimitive`:
 
-- `string` or `lightDark(light, dark)` → `CssToken` (`var(--...)`). Path is the slash-joined tree walk. Unread tokens are pruned. `lightDark` values must be CSS `<color>`.[^light-dark][^css-token]
+- `string` or `lightDark(light, dark)` → `CssToken` (`var(--...)`). Path is the slash-joined tree walk. Unread tokens are pruned. `lightDark` values must be CSS `<color>`; hex, color functions, `var()`, and bare keywords pass the check.[^light-dark][^css-token]
 - `cq(value, cq?)` / `scaleToken(value, cq?)` → inlined literal. `.cq` is the container-relative variant and defaults to `value`.[^scale-token]
 - `distillery.contextualVar(path)` → shared var named `cssVarName(prefix, path)` for a path declared in `sharedVars`; throws otherwise. `.name` declares; interpolating the var reads. The standalone `contextualVar(path, prop)` takes `prop` by hand, for a var another library names; under `dev`, module authoring warns when a hand-built var for a declared path uses another name.[^contextual-var]
 

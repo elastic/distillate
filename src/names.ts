@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { isOpaque, scanCss } from './css_scan';
+
 /** Naming scheme: `compact` assigns sequential identifiers by sorted key index, `readable` emits descriptive ones. */
 export type StyleNameMode = 'compact' | 'readable';
 /** Destination format for the CSS collection. */
@@ -85,6 +87,85 @@ const readableClassName = (
  */
 export const cssVarName = (prefix: string, path: string): `--${string}` =>
   `--${prefix}-${path.replace(/^vars\//, '').replaceAll('/', '-')}`;
+
+/**
+ * Readable custom-property names in the code spans of `cssText`, in order. Strings, comments, and `url(...)` are skipped.
+ *
+ * @param isKnown Whether a candidate is a name to report; the longest known name at each position wins.
+ */
+export const readableVarNamesIn = (
+  cssText: string,
+  prefix: string,
+  isKnown: (name: string) => boolean
+): Array<{ readonly start: number; readonly name: string }> => {
+  const marker = `--${prefix}-`;
+  const found: Array<{ readonly start: number; readonly name: string }> = [];
+  if (!cssText.includes(marker)) {
+    return found;
+  }
+  for (const span of scanCss(cssText)) {
+    if (isOpaque(span)) {
+      continue;
+    }
+    const { text, start } = span;
+    let index = text.indexOf(marker);
+    while (index !== -1) {
+      // `--x--eui-a` is another property that merely contains the marker.
+      const name =
+        index > 0 && isIdentChar(text.charCodeAt(index - 1))
+          ? undefined
+          : longestNameAt(text, index, marker.length, isKnown);
+      if (name) {
+        found.push({ start: start + index, name });
+      }
+      index = text.indexOf(marker, index + (name?.length ?? 1));
+    }
+  }
+  return found;
+};
+
+// Matches a name only where the next character can't continue the identifier.
+const longestNameAt = (
+  text: string,
+  start: number,
+  markerLength: number,
+  isKnown: (name: string) => boolean
+): string | undefined => {
+  const minEnd = start + markerLength;
+  let end = minEnd;
+  while (end < text.length && !isNameTerminator(text.charCodeAt(end))) {
+    end += 1;
+  }
+  for (let cut = end; cut > minEnd; cut -= 1) {
+    if (cut < text.length && isIdentChar(text.charCodeAt(cut))) {
+      continue;
+    }
+    const name = text.slice(start, cut);
+    if (isKnown(name)) {
+      return name;
+    }
+  }
+  return undefined;
+};
+
+const isIdentChar = (code: number): boolean =>
+  code === 0x2d || // -
+  code === 0x5f || // _
+  (code >= 0x30 && code <= 0x39) ||
+  (code >= 0x41 && code <= 0x5a) ||
+  (code >= 0x61 && code <= 0x7a);
+
+// Characters no theme or var path contains, which bound the name search.
+const isNameTerminator = (code: number): boolean =>
+  code <= 0x20 ||
+  code === 0x22 || // "
+  code === 0x27 || // '
+  code === 0x28 || // (
+  code === 0x29 || // )
+  code === 0x2c || // ,
+  code === 0x3b || // ;
+  code === 0x7b || // {
+  code === 0x7d; // }
 
 const compactLookup = (
   map: ReadonlyMap<string, string>,

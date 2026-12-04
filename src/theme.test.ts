@@ -30,6 +30,14 @@ describe('lightDark', () => {
   it('throws when a scheme-varying leaf is not a CSS color', () => {
     expect(() => lightDark('8px', '2cqi')).toThrow(/not a CSS <color>/);
   });
+
+  it('accepts named colors and var() references', () => {
+    expect(lightDark('white', 'black')).toMatchObject({
+      light: 'white',
+      dark: 'black',
+    });
+    expect(lightDark('var(--brand)', 'CanvasText').light).toBe('var(--brand)');
+  });
 });
 
 describe('zipSchemes', () => {

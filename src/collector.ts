@@ -563,7 +563,7 @@ const localVarOverrideRank = (entry: StyleEntry): number => {
   return entry.declarations.css.some(isLocalVarOverrideMarker) ? 1 : 0;
 };
 
-// Base entries precede every at-rule block, which adds no specificity. Override markers follow default markers so a stacked override class wins.
+// Base entries precede every at-rule block, which adds no specificity. Override markers follow default markers so a stacked override class wins. Names compare under a pinned locale so order does not depend on the host.
 const compareEntriesForEmission = (a: StyleEntry, b: StyleEntry): number => {
   const rankDelta = mediaSortRank(a) - mediaSortRank(b);
   if (rankDelta !== 0) {
@@ -574,9 +574,9 @@ const compareEntriesForEmission = (a: StyleEntry, b: StyleEntry): number => {
     return varDelta;
   }
   if (a.moduleName !== b.moduleName) {
-    return a.moduleName.localeCompare(b.moduleName);
+    return a.moduleName.localeCompare(b.moduleName, 'en');
   }
-  return a.key.localeCompare(b.key);
+  return a.key.localeCompare(b.key, 'en');
 };
 
 const isReadonlyArray = <T>(value: unknown): value is readonly T[] =>

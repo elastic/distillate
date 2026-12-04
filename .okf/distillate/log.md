@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-04
+
+- **Update**: `renderStyles({ themeValueOverrides })` throws on a value that could end its declaration, its block, or an enclosing `<style>` (`<`, a line break, `{ } ;`, comments, an unclosed string or `url(`, unbalanced parentheses, a stray backslash). A theme or shared var named in plain text (`var(--eui-colors-ink)`) is collected like an interpolated token, so artifacts declare it and compact names it. `lightDark` accepts named colors and `var()`. Emission order compares names under a pinned `en` locale. Module registration checks readable names incrementally instead of rescanning every module, and `injectGlobal` rejects more than 1000 rules, as nested `css` blocks already do.
+
 ## 2026-11-02
 
 - **Update**: `css` and `injectGlobal` templates treat a backslash escape outside a string as data, so `\{`, `\"` and similar in a selector no longer trip the unbalanced-template check. The structure scan now walks the shared `scanCss` spans; comments, strings, `url(...)`, and escapes are opaque in every pass.
