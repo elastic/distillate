@@ -2,7 +2,7 @@
 
 ## 2026-12-04
 
-- **Update**: `renderStyles({ themeValueOverrides })` throws on a value that could end its declaration or block (stray `{ } ;`, unbalanced quotes or parentheses, backslashes, comments). Module registration checks readable names incrementally instead of rescanning every module, and `injectGlobal` rejects more than 1000 rules, as nested `css` blocks already did. GitHub Actions are pinned by commit SHA.
+- **Update**: `renderStyles({ themeValueOverrides })` throws on a value that could end its declaration or block (stray `{ } ;`, unbalanced quotes or parentheses, backslashes, comments). Module registration checks readable names incrementally instead of rescanning every module, and `injectGlobal` rejects more than 1000 rules, as nested `css` blocks already do.
 
 ## 2026-11-02
 
