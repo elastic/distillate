@@ -245,6 +245,29 @@ export const isOpaque = (span: CssSpan): boolean =>
   span.kind === 'url' ||
   span.kind === 'escape';
 
+/** `true` for a comment, string, or `url(...)` span that {@link scanCss} ran to the end of the text unclosed. */
+export const isUnterminated = ({ kind, text }: CssSpan): boolean => {
+  if (kind === 'comment') {
+    return text.length < 4 || !text.endsWith('*/');
+  }
+  if (kind !== 'string' && kind !== 'url') {
+    return false;
+  }
+  const close = kind === 'string' ? text[0] : ')';
+  for (
+    let i = kind === 'string' ? 1 : URL_PREFIX.length;
+    i < text.length;
+    i += 1
+  ) {
+    if (text[i] === '\\') {
+      i += 1;
+    } else if (text[i] === close) {
+      return false;
+    }
+  }
+  return true;
+};
+
 /** True when `value` has no declarations left after comments, whitespace, and bare `;` are ignored. */
 export const isBlankCss = (value: string): boolean =>
   scanCss(value).every(

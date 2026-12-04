@@ -12,7 +12,7 @@ import {
   isLocalVarDefaultMarker,
   type LocalVarGroup,
 } from '../local_vars';
-import { cssVarName } from '../names';
+import { cssVarName, readableVarNamesIn } from '../names';
 import { isContextualCssVar, isContextualCssVarName } from '../tokens';
 import { hasEntryKind } from '../values';
 
@@ -30,6 +30,7 @@ import type {
   ContextualVarPath,
   CssValue,
   Declarations,
+  MutableStyleDeps,
   PendingNested,
   PendingNestedRule,
   PendingStyleHandle,
@@ -69,6 +70,8 @@ export const createStyleModuleWithEnvironment = <
   const authored = factory(t);
   const builder: ModuleBuilder = {
     moduleName: name,
+    prefix: environment.prefix,
+    readableVars: readableVarPaths(environment),
     entries: [],
     handleList: [],
     themeDeps: new Set(),
@@ -114,6 +117,8 @@ const createAuthoringApi = <TTokens>(
 /** Accumulators for one module under construction. */
 interface ModuleBuilder {
   readonly moduleName: string;
+  readonly prefix: string;
+  readonly readableVars: ReadonlyMap<string, ReadableVarPath>;
   readonly entries: StyleEntry[];
   readonly handleList: StyleHandle[];
   readonly themeDeps: Set<string>;
@@ -222,9 +227,63 @@ const addDeclarationDeps = (
   builder: ModuleBuilder,
   declarations: Declarations
 ): void => {
+  recordReadableVarRefs(builder, declarations);
   const { theme, vars } = declarations.deps;
   theme.forEach((path) => builder.themeDeps.add(path));
   vars.forEach((path) => builder.varDeps.add(path));
+};
+
+/** Theme or shared var path behind a readable custom-property name. */
+type ReadableVarPath =
+  | { readonly theme: true; readonly path: string }
+  | { readonly theme: false; readonly path: ContextualVarPath };
+
+const readableVarPathsCache = new WeakMap<
+  DistilleryEnvironment<unknown>,
+  ReadonlyMap<string, ReadableVarPath>
+>();
+
+const readableVarPaths = (
+  environment: DistilleryEnvironment<unknown>
+): ReadonlyMap<string, ReadableVarPath> => {
+  let paths = readableVarPathsCache.get(environment);
+  if (!paths) {
+    const map = new Map<string, ReadableVarPath>();
+    for (const path of Object.keys(environment.themeVars)) {
+      map.set(cssVarName(environment.prefix, path), { path, theme: true });
+    }
+    for (const path of environment.sharedVars ?? []) {
+      map.set(cssVarName(environment.prefix, path), { path, theme: false });
+    }
+    paths = map;
+    readableVarPathsCache.set(environment, paths);
+  }
+  return paths;
+};
+
+/** A literal `var(--<prefix>-…)` reads its theme or shared var just as an interpolated token does. */
+const recordReadableVarRefs = (
+  builder: ModuleBuilder,
+  declarations: Declarations
+): void => {
+  const { prefix, readableVars } = builder;
+  // `buildDeclarations` creates these sets; the readonly view is for consumers.
+  const deps = declarations.deps as MutableStyleDeps;
+  for (const segment of declarations.css) {
+    if (typeof segment !== 'string') {
+      continue;
+    }
+    for (const { name } of readableVarNamesIn(segment, prefix, (candidate) =>
+      readableVars.has(candidate)
+    )) {
+      const owner = readableVars.get(name)!;
+      if (owner.theme) {
+        deps.theme.add(owner.path);
+      } else {
+        deps.vars.add(owner.path);
+      }
+    }
+  }
 };
 
 // Interpolating a contextual var records its property name on the block's deps; marker values keep the var itself.

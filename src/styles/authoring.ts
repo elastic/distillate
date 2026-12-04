@@ -230,7 +230,6 @@ export const composeSelector =
       )
       .join(',');
 
-/** Authored `rule()`/`media()` entries from a global-mode flattened template. */
 const MAX_NESTED_SIBLINGS = 1000;
 
 // Zero-padded so `collectedEntries` (lexicographic sort) preserves source order past 9 siblings.
@@ -243,6 +242,7 @@ export const paddedIndex = (index: number): string => {
   return String(index).padStart(3, '0');
 };
 
+/** Authored `rule()`/`media()` entries from a global-mode flattened template. */
 export const globalStylesFromFlattened = (
   flat: FlattenedTemplate
 ): StylesObject => {

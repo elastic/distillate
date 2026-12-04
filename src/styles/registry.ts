@@ -132,7 +132,7 @@ export class StyleRegistry {
   /** Registered modules, sorted by name. */
   get modules(): readonly StylesModule[] {
     this.sortedModules ??= [...this.modulesByName.values()].sort((a, b) =>
-      a.name.localeCompare(b.name)
+      a.name.localeCompare(b.name, 'en')
     );
     return this.sortedModules;
   }

@@ -231,8 +231,10 @@ describe('createDistillery with a foreign environment', () => {
     'url(x',
     '"open',
     'red /* c */',
-    'a\\b',
+    'red\\',
     ')',
+    'red</style><script>alert(1)</script>',
+    '"</style><img src=x onerror=alert(1)>"',
   ])('rejects the unsafe themeValueOverrides value %j', (value) => {
     const distillery = createFixtureDistillery();
     const collector = distillery.artifactCollector('readable');
@@ -250,6 +252,7 @@ describe('createDistillery with a foreign environment', () => {
     'light-dark(#111,#eee)',
     '"Helvetica Neue",sans-serif',
     'calc(1px + (2px * 3))',
+    'url(data:image/png;base64,AAAA)',
   ])('accepts the themeValueOverrides value %j', (value) => {
     const distillery = createFixtureDistillery();
     const collector = distillery.artifactCollector('readable');
@@ -260,6 +263,40 @@ describe('createDistillery with a foreign environment', () => {
         themeValueOverrides: { 'colors/ink': value },
       })
     ).toContain(`--eui-colors-ink:${value}`);
+  });
+
+  it('collects a theme var named in plain text, outside strings', () => {
+    const distillery = createFixtureDistillery();
+    const card = createEmotion(distillery).css`
+      color: var(--eui-colors-ink);
+      content: "var(--eui-colors-accent)";
+    `;
+    const readable = distillery.artifactCollector('readable');
+    readable.useHandles([card]);
+    expect(distillery.renderStyles(readable)).toContain(
+      '.eui-view{--eui-colors-ink:light-dark(#111,#eee)}'
+    );
+
+    const compact = distillery.artifactCollector('compact');
+    compact.useHandles([card]);
+    expect(distillery.renderStyles(compact)).toBe(
+      '.eui-view{--a:light-dark(#111,#eee)}.a{color:var(--a);content:"var(--eui-colors-accent)"}'
+    );
+  });
+
+  it('leaves a property that only contains a readable name', () => {
+    const distillery = createFixtureDistillery();
+    const demo = distillery.createStyleModule('tail', ({ css, tokens }) => ({
+      root: css`
+        color: ${tokens.colors.ink};
+        --x--eui-colors-ink: 1px;
+      `,
+    }));
+    const collector = distillery.artifactCollector('compact');
+    collector.useHandles([demo.handles.root]);
+    expect(distillery.renderStyles(collector)).toContain(
+      '.a{color:var(--a);--x--eui-colors-ink:1px}'
+    );
   });
 
   it('auto-collects rules whose selector dependencies are all collected', () => {

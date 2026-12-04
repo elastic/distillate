@@ -30,7 +30,7 @@ ink.path; <3>
 2. Custom-property name: `--eui-colors-ink`.
 3. Slash path matching `themeVars` keys: `colors/ink`.
 
-A string leaf is scheme-invariant (`light === dark`). `lightDark(light, dark)` is scheme-varying and both sides must be CSS `<color>` values. Emission uses `light-dark(light, dark)` when the two values differ. Unread theme tokens are pruned from the theme block.
+A string leaf is scheme-invariant (`light === dark`). `lightDark(light, dark)` is scheme-varying and both sides must be CSS `<color>` values; the check accepts hex, color functions, `var()`, and any bare keyword. Emission uses `light-dark(light, dark)` when the two values differ. Unread theme tokens are pruned from the theme block.
 
 `zipSchemes(light, dark)` folds two per-scheme trees into this form: equal strings stay bare, differing strings become `lightDark`, and `ScaleToken` leaves must agree.
 
